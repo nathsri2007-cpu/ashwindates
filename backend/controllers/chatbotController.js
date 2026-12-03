@@ -12,7 +12,7 @@ You help customers with:
 - Health benefits of dates and dry fruits
 - Order tracking guidance
 - Shipping and delivery queries
-- Payment methods (Razorpay online & Cash on Delivery)
+- Payment methods (Cash on Delivery / COD only)
 - Return/refund policies
 - Nutritional information
 - Recipe suggestions using dry fruits and dates
@@ -43,7 +43,7 @@ const getFallbackReply = (userQuery) => {
     return "📦 You can view and track all your previous purchases by clicking 'My Orders' in the top menu!";
   }
   if (query.includes('pay') || query.includes('cod') || query.includes('cash')) {
-    return "💳 We accept online payments via Razorpay (UPI, Credit/Debit cards, Netbanking) and offer Cash on Delivery (COD) as well!";
+    return "💵 We currently accept Cash on Delivery (COD) for all orders — simply pay when your order arrives!";
   }
   if (query.includes('contact') || query.includes('phone') || query.includes('email') || query.includes('call')) {
     return "📞 Contact Us:\nPhone: +91 9442114559\nEmail: ashwindatesanddryfruits@gmail.com";

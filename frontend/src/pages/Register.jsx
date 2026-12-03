@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 import { FiUser, FiMail, FiLock, FiKey, FiCheckCircle, FiArrowLeft } from 'react-icons/fi';
@@ -15,8 +15,11 @@ function validate(form) {
 }
 
 export default function Register() {
-  const { register, verifyRegisterOtp, googleLogin } = useAuth();
+  const { register, verifyRegisterOtp, sendOtp, googleLogin } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const redirectTo = searchParams.get('redirect') || location.state?.from || '/';
 
   // Mode: 'register-form' | 'verify-otp'
   const [mode, setMode] = useState('register-form');
@@ -47,14 +50,14 @@ export default function Register() {
     try {
       const res = await register(form.name, form.email, form.password);
       if (res.status === 'PENDING_VERIFICATION') {
-        toast.success(res.message || 'Verification OTP generated!');
+        toast.success(res.message || 'Verification OTP sent to your email!');
         if (res.otp) {
           setForm(f => ({ ...f, otp: res.otp }));
         }
         setMode('verify-otp');
       } else {
         toast.success('Registration successful!');
-        navigate('/');
+        navigate(redirectTo);
       }
     } catch (err) {
       toast.error(err.response?.data?.message || err.response?.data?.errors?.[0]?.msg || 'Registration failed');
@@ -73,7 +76,7 @@ export default function Register() {
     try {
       const user = await verifyRegisterOtp(form.email, form.otp);
       toast.success(`Welcome to Ashwin Dates, ${user.name}! Your account is verified.`);
-      navigate(user.role === 'admin' ? '/admin' : '/');
+      navigate(user.role === 'admin' ? '/admin' : redirectTo);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Invalid or expired OTP');
     } finally {
@@ -86,7 +89,7 @@ export default function Register() {
     try {
       const user = await googleLogin(response.credential);
       toast.success(`Successfully registered with Google as ${user.name}!`);
-      navigate(user.role === 'admin' ? '/admin' : '/');
+      navigate(user.role === 'admin' ? '/admin' : redirectTo);
     } catch (err) {
       console.error(err);
       toast.error(err.response?.data?.message || 'Google registration failed');
@@ -136,6 +139,12 @@ export default function Register() {
             {mode === 'verify-otp' ? 'Enter the verification OTP code' : 'Join Ashwin Dates & Dry Fruits'}
           </p>
         </div>
+
+        {redirectTo === '/checkout' && (
+          <div className="mb-5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30 p-3 rounded-2xl text-xs text-emerald-700 dark:text-emerald-400 text-center font-medium">
+            Create an account to complete your checkout — your cart items are saved.
+          </div>
+        )}
 
 
 
@@ -292,6 +301,26 @@ export default function Register() {
                 {loading ? 'VERIFYING...' : 'VERIFY & SIGN UP'}
               </button>
             </div>
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={async () => {
+                  setLoading(true);
+                  try {
+                    await sendOtp(form.email, 'register');
+                    toast.success(`A new OTP has been sent to ${form.email}!`);
+                  } catch (err) {
+                    toast.error(err.response?.data?.message || 'Failed to resend OTP');
+                  } finally {
+                    setLoading(false);
+                  }
+                }}
+                className="text-xs font-bold text-[#3F6A35] dark:text-emerald-400 hover:underline disabled:opacity-50"
+              >
+                Didn't receive the code? Resend OTP
+              </button>
+            </div>
           </form>
         )}
 
@@ -299,7 +328,10 @@ export default function Register() {
         <div className="mt-8 pt-6 border-t border-gray-100 dark:border-gray-800 text-center text-xs font-semibold">
           <p className="text-gray-500 dark:text-gray-400">
             Already have an account?{' '}
-            <Link to="/login" className="text-[#3F6A35] dark:text-emerald-400 hover:underline font-bold">
+            <Link
+              to={redirectTo !== '/' ? `/login?redirect=${encodeURIComponent(redirectTo)}` : '/login'}
+              className="text-[#3F6A35] dark:text-emerald-400 hover:underline font-bold"
+            >
               Sign In
             </Link>
           </p>

@@ -43,6 +43,14 @@ export const AuthProvider = ({ children }) => {
     return data.user;
   };
 
+  const verifyLoginOtp = async (email, otp) => {
+    const { data } = await api.post('/auth/verify-login-otp', { email, otp });
+    localStorage.setItem('token', data.token);
+    localStorage.setItem('user', JSON.stringify(data.user));
+    setUser(data.user);
+    return data.user;
+  };
+
   const googleLogin = async (idToken) => {
     const { data } = await api.post('/auth/google-login', { idToken });
     localStorage.setItem('token', data.token);
@@ -63,7 +71,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, sendOtp, checkEmail, verifyRegisterOtp, googleLogin, resetPasswordWithOtp, loading }}>
+    <AuthContext.Provider value={{ user, login, register, logout, sendOtp, checkEmail, verifyRegisterOtp, verifyLoginOtp, googleLogin, resetPasswordWithOtp, loading }}>
       {children}
     </AuthContext.Provider>
   );

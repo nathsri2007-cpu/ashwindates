@@ -23,7 +23,10 @@ api.interceptors.response.use(
     if (err.response?.status === 401 && !isAuthEndpoint && !isAuthPage) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      window.location.href = '/login';
+      const currentPath = window.location.pathname + window.location.search;
+      window.location.href = currentPath && currentPath !== '/'
+        ? `/login?redirect=${encodeURIComponent(currentPath)}`
+        : '/login';
     }
     return Promise.reject(err);
   }

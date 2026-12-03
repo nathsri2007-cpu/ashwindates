@@ -278,8 +278,8 @@ export default function Home() {
             },
             { 
               icon: <FiShield className="text-[#6B4327] dark:text-[#5A582E]" size={32} />, 
-              title: 'Secure Checkout Network', 
-              desc: 'Encrypted online transaction network with Razorpay payments and Cash on Delivery.' 
+              title: 'Cash on Delivery Available', 
+              desc: 'Simple and reliable Cash on Delivery (COD) checkout for all your orders.' 
             },
           ].map((f, i) => (
             <div 

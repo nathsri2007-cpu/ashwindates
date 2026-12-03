@@ -33,7 +33,7 @@ export default function Checkout() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState('cod');
+  const paymentMethod = 'cod';
   const [form, setForm] = useState({ name: user?.name || '', phone: '', street: '', city: '', state: '', pincode: '' });
   const [errors, setErrors] = useState({});
 
@@ -53,37 +53,10 @@ export default function Checkout() {
         paymentMethod,
       });
 
-      if (paymentMethod === 'razorpay') {
-        const { data: rzp } = await api.post('/payment/create-order', { orderId: order._id });
-        const options = {
-          key: rzp.key || import.meta.env.VITE_RAZORPAY_KEY_ID, amount: rzp.amount, currency: rzp.currency,
-          name: 'Ashwin Dates & Dry Fruits', description: 'Order Payment',
-          order_id: rzp.razorpayOrderId,
-          handler: async (response) => {
-            await api.post('/payment/verify', { ...response, orderId: order._id });
-            clearCart();
-            toast.success('Payment successful!');
-            await downloadPDF(order._id);
-            navigate('/orders');
-          },
-          modal: {
-            ondismiss: async () => {
-              // cancel the pending order if user closes popup
-              try { await api.delete(`/orders/${order._id}/pending`); } catch { /* silent */ }
-              toast.error('Payment cancelled');
-              setLoading(false);
-            }
-          },
-          prefill: { name: form.name, contact: form.phone },
-          theme: { color: '#3d6b35' },
-        };
-        new window.Razorpay(options).open();
-      } else {
-        clearCart();
-        toast.success('Order placed! Downloading invoice...');
-        await downloadPDF(order._id);
-        navigate('/orders');
-      }
+      clearCart();
+      toast.success('Order placed! Downloading invoice...');
+      await downloadPDF(order._id);
+      navigate('/orders');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to place order');
     } finally {
@@ -120,18 +93,13 @@ export default function Checkout() {
 
           <h2 className="text-lg font-bold text-gray-800 dark:text-white mt-6 mb-3">Payment Method</h2>
           <div className="space-y-2">
-            {[
-              { value: 'cod', label: '💵 Cash on Delivery', desc: 'Pay when your order arrives' },
-              { value: 'razorpay', label: '💳 Pay Online (Razorpay)', desc: 'UPI, Cards, Net Banking' },
-            ].map(m => (
-              <label key={m.value} className={`flex items-start gap-3 p-3 border-2 rounded-xl cursor-pointer transition ${paymentMethod === m.value ? 'border-[#3d6b35] bg-green-50 dark:bg-green-900/10' : 'border-gray-200 dark:border-gray-700'}`}>
-                <input type="radio" name="payment" value={m.value} checked={paymentMethod === m.value} onChange={() => setPaymentMethod(m.value)} className="mt-1" />
-                <div>
-                  <p className="font-medium text-sm dark:text-white">{m.label}</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">{m.desc}</p>
-                </div>
-              </label>
-            ))}
+            <label className="flex items-start gap-3 p-3 border-2 rounded-xl cursor-pointer transition border-[#3d6b35] bg-green-50 dark:bg-green-900/10">
+              <input type="radio" name="payment" value="cod" checked readOnly className="mt-1" />
+              <div>
+                <p className="font-medium text-sm dark:text-white">💵 Cash on Delivery (COD)</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">Pay with cash when your order arrives</p>
+              </div>
+            </label>
           </div>
         </div>
 
@@ -165,7 +133,7 @@ export default function Checkout() {
 
           <button onClick={placeOrder} disabled={loading}
             className="w-full bg-gradient-to-r from-[#3d6b35] to-[#6b4226] text-white py-4 rounded-xl font-bold text-base hover:opacity-80 transition disabled:opacity-50">
-            {loading ? 'Processing...' : paymentMethod === 'cod' ? 'Place Order (COD)' : 'Pay Now'}
+            {loading ? 'Processing...' : 'Place Order (COD)'}
           </button>
         </div>
       </div>

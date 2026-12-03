@@ -23,6 +23,7 @@ export default function Footer() {
             <li><Link to="/products" className="hover:text-white transition">Products</Link></li>
             <li><Link to="/cart" className="hover:text-white transition">Cart</Link></li>
             <li><Link to="/orders" className="hover:text-white transition">My Orders</Link></li>
+            <li><Link to="/contact" className="hover:text-white transition">Contact Us</Link></li>
           </ul>
         </div>
         <div>

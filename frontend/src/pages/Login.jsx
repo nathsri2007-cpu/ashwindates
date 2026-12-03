@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 import { FiMail, FiLock, FiKey, FiArrowLeft, FiCheckCircle, FiEye, FiEyeOff, FiArrowRight, FiUser } from 'react-icons/fi';
@@ -7,13 +7,17 @@ import { FcGoogle } from 'react-icons/fc';
 
 // mode: 'email' → enter email
 //       'otp'   → new user: verify OTP to activate account
+//       'login-otp' → existing user: verify OTP to sign in
 //       'password' → existing user: enter password
 //       'forgot-send' → forgot password email step
 //       'forgot-verify' → forgot password OTP + new password step
 
 export default function Login() {
-  const { login, checkEmail, sendOtp, verifyRegisterOtp, googleLogin, resetPasswordWithOtp } = useAuth();
+  const { login, checkEmail, sendOtp, verifyRegisterOtp, verifyLoginOtp, googleLogin, resetPasswordWithOtp } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const redirectTo = searchParams.get('redirect') || location.state?.from || '/';
 
   // Keep a stable ref to the Google callback so the closure is never stale
   const googleCallbackRef = useRef(null);
@@ -77,7 +81,7 @@ export default function Login() {
     try {
       const user = await verifyRegisterOtp(form.email, form.otp, form.password, form.name);
       toast.success(`Welcome to Ashwin Dates, ${user.name}! 🎉`);
-      navigate(user.role === 'admin' ? '/admin' : '/');
+      navigate(user.role === 'admin' ? '/admin' : redirectTo);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Invalid or expired OTP');
     } finally {
@@ -98,7 +102,7 @@ export default function Login() {
         setMode('otp');
       } else {
         toast.success(`Welcome back, ${res.user.name}!`);
-        navigate(res.user.role === 'admin' ? '/admin' : '/');
+        navigate(res.user.role === 'admin' ? '/admin' : redirectTo);
       }
     } catch (err) {
       toast.error(err.response?.data?.message || 'Login failed');
@@ -113,9 +117,43 @@ export default function Login() {
     try {
       await sendOtp(form.email, 'login');
       toast.success(`OTP sent to ${form.email}!`);
-      setMode('otp');
+      setForm(f => ({ ...f, otp: '' }));
+      setMode('login-otp');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to send OTP');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ── Existing user OTP login verify ───────────────────────────────────────
+  const handleLoginOtpVerify = async e => {
+    e.preventDefault();
+    if (!form.otp || form.otp.length !== 6) {
+      setErrors({ otp: '6-Digit OTP is required' });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const user = await verifyLoginOtp(form.email, form.otp);
+      toast.success(`Welcome back, ${user.name}!`);
+      navigate(user.role === 'admin' ? '/admin' : redirectTo);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Invalid or expired OTP');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ── Resend OTP helper ────────────────────────────────────────────────────
+  const handleResendOtp = async (purpose) => {
+    setLoading(true);
+    try {
+      await sendOtp(form.email, purpose);
+      toast.success(`A new OTP has been sent to ${form.email}!`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to resend OTP');
     } finally {
       setLoading(false);
     }
@@ -167,7 +205,7 @@ export default function Login() {
     try {
       const user = await googleLogin(response.credential);
       toast.success(`Signed in as ${user.name}!`);
-      navigate(user.role === 'admin' ? '/admin' : '/');
+      navigate(user.role === 'admin' ? '/admin' : redirectTo);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Google Sign-In failed.');
     } finally {
@@ -268,6 +306,7 @@ export default function Login() {
           <h1 className="text-2xl font-black text-[#3F6A35] dark:text-emerald-400 tracking-tight">
             {mode === 'email' && 'Sign In'}
             {mode === 'otp' && 'Verify Your Email'}
+            {mode === 'login-otp' && 'Login with OTP'}
             {mode === 'password' && 'Welcome Back'}
             {mode === 'forgot-send' && 'Reset Password'}
             {mode === 'forgot-verify' && 'Create New Password'}
@@ -275,11 +314,18 @@ export default function Login() {
           <p className="text-gray-500 dark:text-gray-400 text-xs mt-1 font-medium">
             {mode === 'email' && 'Enter your email to get started'}
             {mode === 'otp' && `OTP sent to ${form.email}`}
+            {mode === 'login-otp' && `Enter the 6-digit OTP sent to ${form.email}`}
             {mode === 'password' && `Signing in as ${form.email}`}
             {mode === 'forgot-send' && 'We\'ll email you a reset code'}
             {mode === 'forgot-verify' && 'Enter the OTP and your new password'}
           </p>
         </div>
+
+        {redirectTo === '/checkout' && (
+          <div className="mb-5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30 p-3 rounded-2xl text-xs text-emerald-700 dark:text-emerald-400 text-center font-medium">
+            Sign in or create an account to complete your checkout — your cart items are saved.
+          </div>
+        )}
 
         {/* ── 1. EMAIL STEP ── */}
         {mode === 'email' && (
@@ -326,7 +372,13 @@ export default function Login() {
             </button>
 
             <p className="text-center text-[11px] text-gray-400 dark:text-gray-500 pt-1">
-              New here? Just enter your email — we'll set you up automatically ✨
+              New here?{' '}
+              <Link
+                to={redirectTo !== '/' ? `/register?redirect=${encodeURIComponent(redirectTo)}` : '/register'}
+                className="text-[#3F6A35] dark:text-emerald-400 hover:underline font-bold"
+              >
+                Create an account
+              </Link>
             </p>
           </div>
         )}
@@ -428,6 +480,73 @@ export default function Login() {
                 className="flex-[3] bg-gradient-to-r from-[#3F6A35] to-[#6B4327] hover:opacity-95 text-white py-3 rounded-2xl font-bold transition-all active:scale-[0.98] disabled:opacity-60 flex justify-center items-center text-xs tracking-wider"
               >
                 {loading ? 'VERIFYING...' : 'COMPLETE REGISTRATION'}
+              </button>
+            </div>
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleResendOtp('register')}
+                className="text-xs font-bold text-[#3F6A35] dark:text-emerald-400 hover:underline disabled:opacity-50"
+              >
+                Didn't receive the code? Resend OTP
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* ── 2b. LOGIN OTP STEP (existing user OTP login) ── */}
+        {mode === 'login-otp' && (
+          <form onSubmit={handleLoginOtpVerify} className="space-y-4">
+            <div className="flex items-center gap-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30 p-3.5 rounded-2xl text-[11px] text-emerald-700 dark:text-emerald-400 leading-relaxed">
+              <FiCheckCircle size={22} className="shrink-0 text-emerald-500" />
+              <div>
+                We sent a 6-digit login code to <strong className="text-emerald-900 dark:text-emerald-200">{form.email}</strong>.
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold text-[#6B4327] dark:text-amber-400 uppercase tracking-widest mb-1">6-Digit OTP *</label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+                  <FiKey size={16} />
+                </div>
+                <input
+                  id="login-otp-input"
+                  name="otp" type="text" maxLength={6} value={form.otp} onChange={handleChange}
+                  placeholder="123456" autoFocus
+                  className={`w-full font-mono text-center tracking-[8px] bg-gray-50/50 dark:bg-gray-800/50 border rounded-2xl pl-10 pr-4 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-[#3F6A35] focus:bg-white dark:focus:bg-gray-800 transition-all ${
+                    errors.otp ? 'border-red-400 focus:ring-red-400' : 'border-gray-200 dark:border-gray-700'
+                  }`}
+                />
+              </div>
+              {errors.otp && <p className="text-red-500 text-[10px] mt-1 font-semibold">{errors.otp}</p>}
+            </div>
+
+            <div className="flex gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setMode('password')}
+                className="flex-[2] border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 py-3 rounded-2xl font-bold text-xs hover:bg-gray-50 dark:hover:bg-gray-800 transition-all active:scale-[0.98]"
+              >
+                <FiArrowLeft size={14} className="inline mr-1" /> Back
+              </button>
+              <button
+                type="submit" disabled={loading}
+                className="flex-[3] bg-gradient-to-r from-[#3F6A35] to-[#6B4327] hover:opacity-95 text-white py-3 rounded-2xl font-bold transition-all active:scale-[0.98] disabled:opacity-60 flex justify-center items-center text-xs tracking-wider"
+              >
+                {loading ? 'VERIFYING...' : 'VERIFY & SIGN IN'}
+              </button>
+            </div>
+
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleResendOtp('login')}
+                className="text-xs font-bold text-[#3F6A35] dark:text-emerald-400 hover:underline disabled:opacity-50"
+              >
+                Didn't receive the code? Resend OTP
               </button>
             </div>
           </form>
@@ -607,6 +726,17 @@ export default function Login() {
             <button type="submit" disabled={loading} className={primaryBtn}>
               {loading ? 'UPDATING...' : 'RESET PASSWORD'}
             </button>
+
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleResendOtp('forgot-password')}
+                className="text-xs font-bold text-[#3F6A35] dark:text-emerald-400 hover:underline disabled:opacity-50"
+              >
+                Didn't receive the code? Resend OTP
+              </button>
+            </div>
           </form>
         )}
 

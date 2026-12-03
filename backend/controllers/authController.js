@@ -72,16 +72,17 @@ exports.login = async (req, res) => {
       user.otpExpires = Date.now() + 10 * 60 * 1000;
       await user.save();
 
-      const mailResult = await sendOtpEmail(email, otp, 'register');
-      let message = 'Please verify your email first. A verification OTP has been sent.';
-      if (mailResult && mailResult.simulated) {
-        message = 'Please verify your email first. A verification OTP has been sent (Simulated mode: check server logs).';
+      try {
+        await sendOtpEmail(email, otp, 'register');
+      } catch (mailErr) {
+        console.error('Email error during unverified login:', mailErr.message);
+        return res.status(500).json({ message: 'Failed to send verification email. Please try again.' });
       }
 
       return res.status(403).json({
         status: 'PENDING_VERIFICATION',
         email: user.email,
-        message,
+        message: 'Please verify your email first. A verification OTP has been sent.',
       });
     }
 
@@ -133,6 +134,36 @@ exports.verifyRegisterOtp = async (req, res) => {
   } catch (err) {
     console.error('verifyRegisterOtp error:', err);
     res.status(500).json({ message: 'Server error during OTP verification' });
+  }
+};
+
+exports.verifyLoginOtp = async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+
+  const { email, otp } = req.body;
+  try {
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (!user.otpCode || user.otpCode !== otp || !user.otpExpires || user.otpExpires < Date.now()) {
+      return res.status(400).json({ message: 'Invalid or expired OTP' });
+    }
+
+    user.isVerified = true;
+    user.otpCode = undefined;
+    user.otpExpires = undefined;
+    await user.save();
+
+    res.json({
+      token: generateToken(user._id),
+      user: { id: user._id, name: user.name, email: user.email, role: user.role },
+    });
+  } catch (err) {
+    console.error('verifyLoginOtp error:', err);
+    res.status(500).json({ message: 'Server error during OTP login' });
   }
 };
 
@@ -294,6 +325,7 @@ exports.resetPasswordOtp = async (req, res) => {
     }
 
     user.password = password;
+    user.isVerified = true;
     user.otpCode = undefined;
     user.otpExpires = undefined;
     await user.save();

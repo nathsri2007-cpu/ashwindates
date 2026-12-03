@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
@@ -13,6 +13,8 @@ import ProductDetail from './pages/ProductDetail';
 import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import Login from './pages/Login';
+import Register from './pages/Register';
+import Contact from './pages/Contact';
 import Orders from './pages/Orders';
 import AdminDashboard from './pages/admin/Dashboard';
 import AdminProducts from './pages/admin/AdminProducts';
@@ -21,9 +23,19 @@ import AdminUsers from './pages/admin/AdminUsers';
 
 function ProtectedRoute({ children, adminOnly = false, noAdmin = false }) {
   const { user } = useAuth();
-  if (!user) return <Navigate to="/login" replace />;
+  const location = useLocation();
+  if (!user) {
+    const from = `${location.pathname}${location.search}`;
+    return <Navigate to={`/login?redirect=${encodeURIComponent(from)}`} state={{ from }} replace />;
+  }
   if (adminOnly && user.role !== 'admin') return <Navigate to="/" replace />;
   if (noAdmin && user.role === 'admin') return <Navigate to="/" replace />;
+  return children;
+}
+
+function GuestOrCustomerRoute({ children }) {
+  const { user } = useAuth();
+  if (user?.role === 'admin') return <Navigate to="/" replace />;
   return children;
 }
 
@@ -33,12 +45,13 @@ function AppRoutes() {
       <Navbar />
       <main className="flex-1">
         <Routes>
-          <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
-          <Route path="/products" element={<ProtectedRoute><Products /></ProtectedRoute>} />
-          <Route path="/products/:id" element={<ProtectedRoute><ProductDetail /></ProtectedRoute>} />
-          <Route path="/cart" element={<ProtectedRoute noAdmin><Cart /></ProtectedRoute>} />
+          <Route path="/" element={<Home />} />
+          <Route path="/products" element={<Products />} />
+          <Route path="/products/:id" element={<ProductDetail />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/cart" element={<GuestOrCustomerRoute><Cart /></GuestOrCustomerRoute>} />
           <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Navigate to="/login" replace />} />
+          <Route path="/register" element={<Register />} />
           <Route path="/checkout" element={<ProtectedRoute noAdmin><Checkout /></ProtectedRoute>} />
           <Route path="/orders" element={<ProtectedRoute noAdmin><Orders /></ProtectedRoute>} />
           <Route path="/orders/:id" element={<ProtectedRoute noAdmin><Orders /></ProtectedRoute>} />

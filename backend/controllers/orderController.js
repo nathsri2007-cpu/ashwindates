@@ -1,7 +1,12 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const PDFDocument = require('pdfkit');
-const { sendOrderNotificationToAdmin, sendOrderConfirmationToCustomer, sendOrderStatusUpdateToCustomer } = require('../utils/mailer');
+const {
+  sendOrderNotificationToAdmin,
+  sendOrderConfirmationToCustomer,
+  sendOrderCancellationToCustomer,
+  sendOrderStatusUpdateToCustomer,
+} = require('../utils/mailer');
 
 // SMS notification helper
 const sendAdminSMS = async (message) => {
@@ -56,6 +61,10 @@ exports.createOrder = async (req, res) => {
 
     const { products, shippingAddress, paymentMethod } = req.body;
 
+    if (paymentMethod && paymentMethod !== 'cod') {
+      return res.status(400).json({ message: 'Only Cash on Delivery (COD) is available.' });
+    }
+
     let itemsPrice = 0;
     let totalWeight = 0;
     const orderProducts = [];
@@ -92,30 +101,34 @@ exports.createOrder = async (req, res) => {
       itemsPrice,
       shippingPrice,
       totalAmount,
-      paymentMethod,
+      paymentMethod: 'cod',
       paymentStatus: 'pending',
       orderStatus: 'processing',
     });
 
-    // Notify admin via SMS & Email
+    // Notify admin via SMS & Email and customer via Email
     const itemsSummary = orderProducts.map(p => `${p.name} (${p.weight} x${p.quantity})`).join(', ');
     const displayId = order.orderNumber || (`ORD-${order._id.toString().slice(-6).toUpperCase()}`);
 
-    await sendAdminSMS(
-      `🛒 New Order!\nCustomer: ${shippingAddress.name}\nPhone: ${shippingAddress.phone}\nItems: ${itemsSummary}\nTotal: ₹${totalAmount}\nPayment: ${paymentMethod.toUpperCase()}\nOrder ID: ${displayId}`
-    );
+    const notifications = [
+      sendAdminSMS(
+        `🛒 New Order!\nCustomer: ${shippingAddress.name}\nPhone: ${shippingAddress.phone}\nItems: ${itemsSummary}\nTotal: ₹${totalAmount}\nPayment: COD\nOrder ID: ${displayId}`
+      ),
+      sendOrderNotificationToAdmin(order, shippingAddress, orderProducts),
+    ];
 
-    // Notify admin via Email
-    sendOrderNotificationToAdmin(order, shippingAddress, orderProducts).catch(err => 
-      console.error('Error in sendOrderNotificationToAdmin:', err.message)
-    );
-
-    // Notify customer via Email
     if (req.user?.email) {
-      sendOrderConfirmationToCustomer(order, req.user.email, shippingAddress, orderProducts).catch(err =>
-        console.error('Error sending customer order confirmation email:', err.message)
+      notifications.push(
+        sendOrderConfirmationToCustomer(order, req.user.email, shippingAddress, orderProducts)
       );
     }
+
+    const results = await Promise.allSettled(notifications);
+    results.forEach((result, idx) => {
+      if (result.status === 'rejected') {
+        console.error(`Order notification #${idx} failed:`, result.reason?.message || result.reason);
+      }
+    });
 
     res.status(201).json(order);
   } catch (err) {
@@ -273,7 +286,7 @@ exports.updateOrderStatus = async (req, res) => {
     if (!order) return res.status(404).json({ message: 'Order not found' });
 
     if (order.userId?.email) {
-      sendOrderStatusUpdateToCustomer(order, order.userId.email, orderStatus).catch(err =>
+      await sendOrderStatusUpdateToCustomer(order, order.userId.email, orderStatus).catch(err =>
         console.error('Error sending customer status update email:', err.message)
       );
     }
@@ -287,14 +300,31 @@ exports.updateOrderStatus = async (req, res) => {
 exports.cancelOrder = async (req, res) => {
   try {
     const { reason } = req.body;
-    const order = await Order.findById(req.params.id);
+    const order = await Order.findById(req.params.id).populate('userId', 'name email');
     if (!order) return res.status(404).json({ message: 'Order not found' });
-    if (order.userId.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+
+    const ownerId = order.userId?._id ? order.userId._id.toString() : order.userId?.toString();
+    if (ownerId !== req.user._id.toString() && req.user.role !== 'admin') {
       return res.status(403).json({ message: 'Not authorized' });
     }
+    if (order.orderStatus === 'cancelled') {
+      return res.status(400).json({ message: 'Order is already cancelled' });
+    }
+    if (order.orderStatus === 'delivered') {
+      return res.status(400).json({ message: 'Delivered orders cannot be cancelled' });
+    }
+
     order.orderStatus = 'cancelled';
     order.cancelReason = reason || 'Cancelled by customer';
     await order.save();
+
+    const customerEmail = order.userId?.email || req.user?.email;
+    if (customerEmail) {
+      await sendOrderCancellationToCustomer(order, customerEmail).catch(err =>
+        console.error('Error sending order cancellation email:', err.message)
+      );
+    }
+
     res.json({ message: 'Order cancelled successfully', order });
   } catch (err) {
     res.status(500).json({ message: err.message });

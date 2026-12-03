@@ -53,6 +53,7 @@ export default function Navbar() {
           <div className="hidden md:flex items-center gap-6 text-sm font-medium text-green-100">
             <Link to="/" className="hover:text-white transition font-semibold">Home</Link>
             <Link to="/products" className="hover:text-white transition font-semibold">Products</Link>
+            <Link to="/contact" className="hover:text-white transition font-semibold">Contact Us</Link>
             {!isAdmin && (
               <Link to="/cart" className="hover:text-white transition font-semibold flex items-center gap-1.5">
                 My Cart {count > 0 && <span className="bg-yellow-400 text-[#3F6A35] text-xs px-1.5 py-0.5 rounded-full font-bold">{count}</span>}
@@ -152,17 +153,25 @@ export default function Navbar() {
             <>
               {user ? (
                 <div className="flex items-center gap-3 text-sm">
-                  <span className="text-white font-bold text-xs bg-white/10 px-3 py-1.5 rounded-full">
+                  <Link
+                    to={isAdmin ? '/admin' : '/orders'}
+                    className="text-white font-bold text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-full transition"
+                  >
                     Hi, {user.name?.split(' ')[0]}
-                  </span>
+                  </Link>
                   <button onClick={handleLogout} className="flex items-center gap-1 text-red-200 hover:text-white text-xs font-semibold">
                     <FiLogOut size={14} /> Logout
                   </button>
                 </div>
               ) : (
-                <Link to="/login" className="bg-white text-[#3F6A35] px-5 py-1.5 rounded-full text-sm font-bold hover:bg-green-50 transition">
-                  Login
-                </Link>
+                <div className="flex items-center gap-2.5">
+                  <Link to="/login" className="text-green-100 hover:text-white border border-white/30 px-4 py-1.5 rounded-full text-sm font-semibold hover:bg-white/10 transition">
+                    Log In
+                  </Link>
+                  <Link to="/register" className="bg-white text-[#3F6A35] px-5 py-1.5 rounded-full text-sm font-bold hover:bg-green-50 transition">
+                    Sign Up
+                  </Link>
+                </div>
               )}
             </>
           )}
@@ -198,6 +207,7 @@ export default function Navbar() {
         <div className="md:hidden bg-gradient-to-b from-[#3F6A35] via-[#5A582E] to-[#6B4327] border-t border-white/10 px-6 py-4 flex flex-col gap-4 text-sm text-green-100">
           <Link to="/" onClick={() => setOpen(false)} className="hover:text-white font-semibold">Home</Link>
           <Link to="/products" onClick={() => setOpen(false)} className="hover:text-white font-semibold">Products</Link>
+          <Link to="/contact" onClick={() => setOpen(false)} className="hover:text-white font-semibold">Contact Us</Link>
           {!isAdmin && (
             <Link to="/cart" onClick={() => setOpen(false)} className="hover:text-white font-semibold">My Cart ({count})</Link>
           )}
@@ -212,7 +222,10 @@ export default function Navbar() {
           {user ? (
             <button onClick={handleLogout} className="text-red-300 text-left font-semibold">Logout</button>
           ) : (
-            <Link to="/login" onClick={() => setOpen(false)} className="text-white font-bold">Login</Link>
+            <div className="flex items-center gap-3 pt-1">
+              <Link to="/login" onClick={() => setOpen(false)} className="border border-white/30 text-white px-4 py-1.5 rounded-full font-semibold">Log In</Link>
+              <Link to="/register" onClick={() => setOpen(false)} className="bg-white text-[#3F6A35] px-4 py-1.5 rounded-full font-bold">Sign Up</Link>
+            </div>
           )}
         </div>
       )}

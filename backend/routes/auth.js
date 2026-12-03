@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { body } = require('express-validator');
-const { register, login, getMe, updateProfile, sendOtp, resetPasswordOtp, verifyRegisterOtp, googleLogin, checkOrCreateUser } = require('../controllers/authController');
+const { register, login, getMe, updateProfile, sendOtp, resetPasswordOtp, verifyRegisterOtp, verifyLoginOtp, googleLogin, checkOrCreateUser } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 
 const passwordRules = body('password')
@@ -20,7 +20,7 @@ router.post('/login', [
 
 router.post('/send-otp', [
   body('email').isEmail().withMessage('Valid email required').normalizeEmail(),
-  body('purpose').isIn(['forgot-password', 'register']).withMessage('Invalid purpose'),
+  body('purpose').isIn(['forgot-password', 'register', 'login']).withMessage('Invalid purpose'),
 ], sendOtp);
 
 // Email-first login flow: check if new or existing user
@@ -32,6 +32,11 @@ router.post('/verify-register-otp', [
   body('email').isEmail().withMessage('Valid email required').normalizeEmail(),
   body('otp').isLength({ min: 6, max: 6 }).withMessage('OTP must be 6 digits'),
 ], verifyRegisterOtp);
+
+router.post('/verify-login-otp', [
+  body('email').isEmail().withMessage('Valid email required').normalizeEmail(),
+  body('otp').isLength({ min: 6, max: 6 }).withMessage('OTP must be 6 digits'),
+], verifyLoginOtp);
 
 router.post('/google-login', [
   body('idToken').trim().notEmpty().withMessage('ID Token is required'),

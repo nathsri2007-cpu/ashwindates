@@ -10,7 +10,11 @@ export default function Cart() {
   const navigate = useNavigate();
 
   const handleCheckout = () => {
-    if (!user) { toast.error('Please login to checkout'); navigate('/login'); return; }
+    if (!user) {
+      toast.error('Please log in or sign up to place your order');
+      navigate('/login?redirect=/checkout', { state: { from: '/checkout' } });
+      return;
+    }
     if (user.role === 'admin') { toast.error('Admins cannot place orders'); return; }
     navigate('/checkout');
   };
